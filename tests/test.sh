@@ -21,6 +21,8 @@ check() {
 }
 
 old() { touch -t 202001010000 "$@"; }
+export MIN_ARTIFACT_KB=0
+export MIN_AGED_KB=0
 
 mkdir -p "$HOME/.cache/app" "$HOME/Documents" "$HOME/Downloads" "$HOME/code/web/node_modules/x" "$HOME/code/live/node_modules/y"
 echo data > "$HOME/.cache/app/blob"
@@ -37,43 +39,54 @@ echo '{}' > "$HOME/code/live/package-lock.json"
 old "$HOME/code/web/node_modules/x" "$HOME/code/web/node_modules" "$HOME/code/web/package.json" "$HOME/code/web/package-lock.json" "$HOME/code/web"
 old "$HOME/code/live/node_modules/y" "$HOME/code/live/node_modules"
 
-"$S/scan.sh" > "$SANDBOX/scan.tsv"
-"$S/plan.sh" < "$SANDBOX/scan.tsv" > "$SANDBOX/plan.tsv"
+C="$S/cleanup.sh"
 
-gate() { awk -F'\t' -v p="$1" '$5 == p {print $7}' "$SANDBOX/plan.tsv"; }
+"$C" scan > "$SANDBOX/scan.tsv"
+check "scan lists the cache" 'grep -q "User cache" "$SANDBOX/scan.tsv"'
+check "scan lists idle artifact" 'grep -q "code/web/node_modules" "$SANDBOX/scan.tsv"'
 
-check "cache contents are auto" '[ "$(gate "$HOME/.cache")" = auto ]'
-check "old installer needs approval" '[ "$(gate "$HOME/Downloads/installer.dmg")" = ask ]'
-check "old document is never auto" '[ "$(gate "$HOME/Downloads/report.pdf")" != auto ]'
-check "stale idle project artifact is auto" '[ "$(gate "$HOME/code/web/node_modules")" = auto ]'
-check "active project artifact is held back" '[ "$(gate "$HOME/code/live/node_modules")" != auto ]'
-check "unknown folders are never" '[ "$(awk -F"\t" "\$2==\"unknown\" && \$7!=\"never\"" "$SANDBOX/plan.tsv" | wc -l | tr -d " ")" = 0 ]'
+"$C" --dry-run --quiet > "$SANDBOX/dry.txt"
+check "dry run deletes nothing" '[ -e "$HOME/.cache/app/blob" ] && [ -e "$HOME/code/web/node_modules" ]'
+check "dry run reports would clear" 'grep -q "Would clear" "$SANDBOX/dry.txt"'
 
-"$S/clean.sh" < "$SANDBOX/plan.tsv" > "$SANDBOX/dry.txt"
-check "dry run deletes nothing" '[ -e "$HOME/.cache/app/blob" ]'
-
-"$S/clean.sh" --apply < "$SANDBOX/plan.tsv" > "$SANDBOX/apply.txt"
+"$C" --yes > "$SANDBOX/apply.txt" 2>&1
 check "cache blob removed" '[ ! -e "$HOME/.cache/app/blob" ]'
-check "symlink to Documents removed without following" '[ ! -e "$HOME/.cache/link-to-docs" ] && [ -f "$HOME/Documents/thesis.txt" ]'
-check "credential file skipped" '[ -e "$HOME/.cache/id_rsa" ]'
+check "symlink removed without following" '[ ! -e "$HOME/.cache/link-to-docs" ] && [ -f "$HOME/Documents/thesis.txt" ]'
+check "credential file kept" '[ -e "$HOME/.cache/id_rsa" ]'
+check "document kept" '[ -f "$HOME/Documents/thesis.txt" ]'
 check "unapproved download kept" '[ -e "$HOME/Downloads/installer.dmg" ]'
-check "idle node_modules removed" '[ ! -e "$HOME/code/web/node_modules" ]'
-check "active node_modules kept" '[ -e "$HOME/code/live/node_modules" ]'
+check "old document kept" '[ -e "$HOME/Downloads/report.pdf" ]'
+check "active project kept" '[ -e "$HOME/code/live/node_modules" ]'
 check "audit log written" '[ -s "$HOME/.laptop-cleanup/log.tsv" ]'
+check "held items are listed" 'grep -q "Held for approval" "$SANDBOX/apply.txt"'
+check "lock released" '[ ! -e "$HOME/.laptop-cleanup/lock" ]'
 
 printf '%s\n' "$HOME/Downloads/installer.dmg" > "$SANDBOX/approve.txt"
-"$S/plan.sh" --approve "$SANDBOX/approve.txt" < "$SANDBOX/scan.tsv" | "$S/clean.sh" --apply > /dev/null
+"$C" --yes --quiet --approve-file "$SANDBOX/approve.txt" > /dev/null 2>&1
 check "approved download removed" '[ ! -e "$HOME/Downloads/installer.dmg" ]'
 check "unapproved document still kept" '[ -e "$HOME/Downloads/report.pdf" ]'
 
-printf '%s\tveto\ttest\n' "$HOME/.cache" > "$SANDBOX/critic.tsv"
 mkdir -p "$HOME/.cache/again" && echo x > "$HOME/.cache/again/f"
-"$S/scan.sh" | "$S/plan.sh" --critic "$SANDBOX/critic.tsv" | "$S/clean.sh" --apply > /dev/null
-check "critic veto blocks deletion" '[ -e "$HOME/.cache/again/f" ]'
+printf '%s\n' "$HOME/.cache/again" > "$SANDBOX/veto.txt"
+"$C" --yes --quiet --veto-file "$SANDBOX/veto.txt" > /dev/null 2>&1
+check "veto blocks deletion" '[ -e "$HOME/.cache/again/f" ]'
 
-printf '%s\t95\tlooks safe\n' "$HOME/code" > "$SANDBOX/override.tsv"
-"$S/scan.sh" | "$S/plan.sh" --override "$SANDBOX/override.tsv" | awk -F'\t' '$5 == ENVIRON["HOME"] "/code" && $7 == "auto" {bad=1} END {exit bad}'
-check "override cannot self-promote to auto" '[ $? -eq 0 ]'
+mkdir -p "$HOME/.cache/gone" && echo x > "$HOME/.cache/gone/f"
+"$C" --yes --quiet > /dev/null 2>&1
+check "second run clears new cache files" '[ ! -e "$HOME/.cache/gone/f" ]'
+
+mkdir -p "$HOME/Library/Application Support/App" && echo x > "$HOME/Library/Application Support/App/data"
+"$C" --yes --quiet > /dev/null 2>&1
+check "application support untouched" '[ -e "$HOME/Library/Application Support/App/data" ]'
+
+mkdir -p "$HOME/.laptop-cleanup/lock" && echo 999999 > "$HOME/.laptop-cleanup/lock/pid"
+"$C" --yes --quiet > /dev/null 2>&1
+check "stale lock is recovered" '[ $? -eq 0 ]'
+
+"$C" --bogus > /dev/null 2>&1
+check "bad flag exits 2" '[ $? -eq 2 ]'
+"$C" --stale-days abc > /dev/null 2>&1
+check "bad number exits 2" '[ $? -eq 2 ]'
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

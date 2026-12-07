@@ -1,29 +1,32 @@
 # laptop-cleanup
 
-A [Claude Code](https://claude.com/claude-code) skill that frees disk space on macOS and Linux with a scored, reviewed, gated process.
+A [Claude Code](https://claude.com/claude-code) skill and standalone script that frees disk space on macOS and Linux.
 
-Safe deletions run on their own. Uncertain ones go to you. Unsafe ones never run.
+Run one command. Safe things are removed right away, uncertain things are grouped into a single question, and personal folders are never touched.
 
-## How it works
-
-```
-scan -> plan (score + gate) -> critic -> gate
-                                          |-- auto  -> dry run -> apply -> verify --+
-                                          |-- ask   -> your approval --> apply -----+
-                                          |-- never -> report only                  |
-                                          '---------------- loop if target unmet <--'
+```sh
+scripts/cleanup.sh
 ```
 
-1. **Scan** finds caches, trash, old downloads, stale project dependencies, and large unknown folders.
-2. **Plan** gives every item a confidence score from evidence (project recently edited, no lockfile, document file type) and sorts it into `auto` (90+), `ask` (50-89), or `never` (under 50).
-3. **Investigate** loops on unknown folders. Claude can only raise them to `ask`, never `auto`.
-4. **Critic** is a separate read-only agent that tries to prove each deletion is wrong. It can only lower a gate.
-5. **Gates** run `auto` items after a dry run, batch `ask` items into one question for you, and report `never` items.
-6. **Verify** rescans, loops up to three passes if a space target is unmet, and writes an audit log.
+```
+Cleared 11.6 GB
+  8.7 GB    User caches
+  2.9 GB    npm cache
 
-## Safety is in code
+Needs your OK:
+  1) 6.6 GB   Old download (12)
+  2) 1.4 GB   Project node_modules (3)
+Delete which? [1,3 / +N always / !N never / a / Enter=skip]
+```
 
-`scripts/clean.sh` enforces the rules regardless of what Claude decides. It refuses paths outside your home directory, credential files, git-tracked files, and anything in or above `Documents`, `Desktop`, `Pictures`, `.ssh`, cloud sync folders and similar. It never follows symlinks and never runs as root.
+## What makes it different
+
+- **Discovers instead of hardcoding.** Finds caches through the standard `CACHEDIR.TAG` marker and XDG paths, and finds rebuildable project folders (`node_modules`, `target`, virtualenvs, build output, and more) by checking manifests and whether git ignores them.
+- **Scores every item.** Confidence comes from evidence: project recently edited, no lockfile, document file types, Trash. 90 and up is removed, 50 to 89 is asked about, below 50 is left alone.
+- **Reviews itself.** A second pass checks for open files, recent writes, and uncommitted changes before anything is deleted.
+- **Asks once.** One grouped question per run. Answer `+N` to always auto-approve a kind of item, or `!N` to never be asked about it again.
+- **Guards in code.** Refuses paths outside your home, credential files, git-tracked files, and anything in or above `Documents`, `Desktop`, `Pictures`, `.ssh`, cloud sync folders and similar. Never follows symlinks, never runs as root.
+- **Quiet.** Grouped totals, not a wall of paths. `--verbose` if you want the list.
 
 ## Install
 
@@ -42,36 +45,30 @@ cp -r laptop-cleanup/laptop-cleanup .claude/skills/
 
 ## Usage
 
-Ask in plain language:
+Ask Claude in plain language:
 
 > My laptop is almost full, can you clean it up?
 
-Claude runs the pipeline, deletes only high-confidence items, asks you about the rest, and reports the space freed.
-
-You can also run the scan on its own:
+Or run the script directly:
 
 ```sh
-~/.claude/skills/laptop-cleanup/scripts/scan.sh
+scripts/cleanup.sh              # clean, ask once about the uncertain items
+scripts/cleanup.sh --dry-run    # preview only
+scripts/cleanup.sh --yes        # never prompt, remove only the safe items
+scripts/cleanup.sh --target-gb 50
 ```
 
-Preview what a cleanup would remove:
-
-```sh
-scripts/scan.sh | scripts/plan.sh | scripts/clean.sh
-```
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `STALE_DAYS` | `90` | Age threshold for old downloads and `node_modules` |
-| `SEARCH_DEPTH` | `5` | How deep to look for `node_modules` under `~` |
-
-## Scripts
-
-| Script | Purpose |
+| Option | Purpose |
 | --- | --- |
-| `scan.sh` | Read-only discovery, prints a TSV of candidates |
-| `plan.sh` | Scores confidence and assigns gates, merges critic verdicts and approvals |
-| `clean.sh` | Dry-runs by default, deletes with `--apply`, enforces all guards, logs to `~/.laptop-cleanup/log.tsv` |
+| `--dry-run` | Show what would be removed, delete nothing |
+| `--yes` | Never ask. Remove only the safe items |
+| `--approve-file FILE` | Paths approved from the ask group |
+| `--veto-file FILE` | Paths that must never be deleted |
+| `--target-gb N` | Keep cleaning until N GB are free |
+| `--stale-days N` | Age threshold, default 90 |
+| `--verbose`, `--quiet` | Control output |
+
+Every deletion is logged to `~/.laptop-cleanup/log.tsv`. Remembered answers live in `~/.laptop-cleanup/always.txt` and `never.txt`.
 
 ## Tests
 
@@ -83,7 +80,7 @@ Runs the full pipeline against a throwaway home directory. Nothing outside it is
 
 ## Requirements
 
-macOS or Linux, Bash 3.2 or later. Windows users can run it under WSL.
+macOS, Linux or another Unix, with Bash 3.2 or later. Windows users can run it under WSL.
 
 ## Contributing
 
