@@ -1,6 +1,8 @@
 name: Issue Generator
 
 on:
+  schedule:
+    - cron: '0 9 * * 1'
   workflow_dispatch:
     inputs:
       context:
@@ -20,7 +22,7 @@ jobs:
   generate:
     uses: aprameyak/issue-generator/.github/workflows/generate.yml@main
     with:
-      context: ${{ github.event.inputs.context }}
-      issue_count: ${{ github.event.inputs.issue_count }}
+      context: ${{ github.event.inputs.context || 'cross-platform safety, test coverage, and documentation for a disk cleanup CLI' }}
+      issue_count: ${{ github.event.inputs.issue_count || '3' }}
     secrets:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
