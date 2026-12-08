@@ -1,86 +1,98 @@
 # laptop-cleanup
 
-A [Claude Code](https://claude.com/claude-code) skill and standalone script that frees disk space on macOS and Linux.
+Finds disk space you can free on macOS, Linux, or Windows, shows you the list, and deletes only what you pick.
 
-Run one command. Safe things are removed right away, uncertain things are grouped into a single question, and personal folders are never touched.
-
-```sh
-scripts/cleanup.sh
-```
+Works from the terminal, and with any AI agent that can run a shell command (Claude, Codex, Cursor, Gemini, and others).
 
 ```
-Cleared 11.6 GB
-  8.7 GB    User caches
-  2.9 GB    npm cache
+Found 14.2 GB you can free. Nothing is deleted until you choose.
 
-Needs your OK:
-  1) 6.6 GB   Old download (12)
-  2) 1.4 GB   Project node_modules (3)
-Delete which? [1,3 / +N always / !N never / a / Enter=skip]
+Caches (rebuild themselves automatically)
+    1  8.7 GB   User caches
+    2  2.9 GB   npm cache
+
+Project folders (reinstall or rebuild with the project's tools)
+    3  1.4 GB   Project node_modules  ~/code/web/node_modules
+    4  900 MB   Project node_modules  ~/code/live/node_modules
+           ! project edited in the last 7 days
+
+Old downloads (files you may still want)
+    5  1.2 GB   Old download  ~/Downloads/installer.dmg
+    6  300 MB   Old download  ~/Downloads/thesis-final.pdf
+           ! looks like a personal document
+
+Trash (already deleted once)
+    7  3.0 GB   Trash
+           ! cannot be recovered once emptied
+
+Delete which? [numbers like 1,3,5-7 / s = everything without a warning / Enter = none]
 ```
 
-## What makes it different
+## How it works
 
-- **Discovers instead of hardcoding.** Finds caches through the standard `CACHEDIR.TAG` marker and XDG paths, and finds rebuildable project folders (`node_modules`, `target`, virtualenvs, build output, and more) by checking manifests and whether git ignores them.
-- **Scores every item.** Confidence comes from evidence: project recently edited, no lockfile, document file types, Trash. 90 and up is removed, 50 to 89 is asked about, below 50 is left alone.
-- **Reviews itself.** A second pass checks for open files, recent writes, and uncommitted changes before anything is deleted.
-- **Asks once.** One grouped question per run. Answer `+N` to always auto-approve a kind of item, or `!N` to never be asked about it again.
-- **Guards in code.** Refuses paths outside your home, credential files, git-tracked files, and anything in or above `Documents`, `Desktop`, `Pictures`, `.ssh`, cloud sync folders and similar. Never follows symlinks, never runs as root.
-- **Quiet.** Grouped totals, not a wall of paths. `--verbose` if you want the list.
+- **Automatic discovery.** Finds caches through standard locations and the `CACHEDIR.TAG` marker, and rebuildable project folders (`node_modules`, `target`, virtualenvs, build output and more) by checking manifests and whether git ignores them. Nothing is configured.
+- **You decide.** Every finding is listed. Only the ids you choose are deleted.
+- **Clear warnings.** Obvious risks are called out on the item: Trash can't be recovered, a project was edited recently, uncommitted changes, no lockfile, a file that looks like a personal document, a file open in another program.
+- **Hard limits.** The tool will not delete anything outside your home folder, credential files, git-tracked files, or anything in or above `Documents`, `Desktop`, `Pictures`, `.ssh`, cloud sync folders and similar. It never follows symlinks and refuses to run as root, even if you ask.
 
 ## Install
 
-Personal, available in every project:
-
 ```sh
 git clone https://github.com/aprameyak/laptop-cleanup.git
-cp -r laptop-cleanup/laptop-cleanup ~/.claude/skills/
+cd laptop-cleanup
+python3 laptop-cleanup/scripts/cleanup.py
 ```
 
-Per project:
+Needs Python 3.8 or newer and nothing else. On Windows use `python` or `py`.
+
+For Claude Code, copy the skill folder so Claude can run it for you:
 
 ```sh
-cp -r laptop-cleanup/laptop-cleanup .claude/skills/
+cp -r laptop-cleanup ~/.claude/skills/
 ```
 
 ## Usage
 
-Ask Claude in plain language:
-
-> My laptop is almost full, can you clean it up?
-
-Or run the script directly:
+Interactive, in a terminal:
 
 ```sh
-scripts/cleanup.sh              # clean, ask once about the uncertain items
-scripts/cleanup.sh --dry-run    # preview only
-scripts/cleanup.sh --yes        # never prompt, remove only the safe items
-scripts/cleanup.sh --target-gb 50
+python3 laptop-cleanup/scripts/cleanup.py
+```
+
+Scripted or from an agent:
+
+```sh
+cleanup.py scan --json                 # list findings, delete nothing
+cleanup.py delete --ids 1,3,5-7        # delete the ids you chose
+cleanup.py delete --all-safe           # delete everything without a warning
+cleanup.py delete --ids 2 --dry-run    # preview
 ```
 
 | Option | Purpose |
 | --- | --- |
-| `--dry-run` | Show what would be removed, delete nothing |
-| `--yes` | Never ask. Remove only the safe items |
-| `--approve-file FILE` | Paths approved from the ask group |
-| `--veto-file FILE` | Paths that must never be deleted |
-| `--target-gb N` | Keep cleaning until N GB are free |
-| `--stale-days N` | Age threshold, default 90 |
-| `--verbose`, `--quiet` | Control output |
+| `--json` | Machine-readable output |
+| `--stale-days N` | Age threshold for old downloads and project folders, default 90 |
+| `--depth N` | How deep to search for project folders, default 5 |
+| `--exclude-file FILE` | Paths (one per line) that are never listed or deleted |
+| `--dry-run` | With `delete`, show what would go |
 
-Every deletion is logged to `~/.laptop-cleanup/log.tsv`. Remembered answers live in `~/.laptop-cleanup/always.txt` and `never.txt`.
+Every deletion is logged to `~/.laptop-cleanup/log.tsv`.
+
+## Using it from an AI agent
+
+See [AGENTS.md](AGENTS.md). The agent scans, shows you the list with risks, asks which to delete, then deletes only those.
 
 ## Tests
 
 ```sh
-tests/test.sh
+python3 -m unittest discover -s tests -v
 ```
 
-Runs the full pipeline against a throwaway home directory. Nothing outside it is touched.
+Runs against a throwaway home folder, so nothing on your machine is touched. CI runs the suite on Linux, macOS and Windows.
 
 ## Requirements
 
-macOS, Linux or another Unix, with Bash 3.2 or later. Windows users can run it under WSL.
+Python 3.8 or newer. macOS, Linux, other Unix, or Windows.
 
 ## Contributing
 

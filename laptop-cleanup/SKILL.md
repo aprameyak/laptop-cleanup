@@ -1,44 +1,43 @@
 ---
 name: laptop-cleanup
-description: Free disk space on a Mac or Linux machine. Use when the user says their laptop is full, slow, or low on storage, or asks to clean up, free space, clear caches, remove old downloads, or delete developer leftovers.
-allowed-tools: Bash, Read, AskUserQuestion
+description: Find disk space that can be freed on a Mac, Linux, or Windows machine and delete only what the user picks. Use when the user says their laptop is full, slow, or low on storage, or asks to clean up, free space, clear caches, remove old downloads, or delete developer leftovers.
+allowed-tools: Bash, AskUserQuestion
 ---
 
 # Laptop Cleanup
 
-One script does the work: `scripts/cleanup.sh`. It finds caches, trash, old downloads, and rebuildable project folders, scores each by confidence, removes the safe ones, and holds the uncertain ones for the user. Safety rules are enforced in the script, not by Claude.
+A script finds what can be freed. The user decides what to delete. Nothing is removed until they choose.
 
-## Run it
+Use `python3` below. On Windows use `python` or `py`.
 
-```sh
-scripts/cleanup.sh --yes
-```
+## Steps
 
-`--yes` makes it non-interactive. It removes only high-confidence items and writes everything uncertain to a held list. Add `--dry-run` first if the user wants a preview.
-
-Useful options: `--target-gb N` to keep going until N GB are free, `--stale-days N`, `--quiet`, `--verbose`. Run `scripts/cleanup.sh help` for all of them.
-
-## If items are held
-
-The output ends with `Held for approval: N items` and a path to `held.tsv` (path is column 5, label is column 4, confidence is column 6).
-
-1. Group the held items by label. Show each group with count and total size in a single `AskUserQuestion`. Mention low-confidence reasons (recent edits, document file types).
-2. Write the approved paths, one per line, to a file.
-3. Re-run with the approvals:
+1. Scan. This is read-only.
 
 ```sh
-scripts/cleanup.sh --yes --approve-file approved.txt
+python3 scripts/cleanup.py scan --json
 ```
 
-Ask once, in one batch. Do not ask per item. Do not ask again for groups the user skipped.
+2. Show the user the findings as a numbered list: id, size, what it is, and its path for projects and downloads. Group by `kind` (cache, project, download, trash).
+3. For every finding with `risks`, show the risk text next to it, in the user's view of the list. Do not hide or soften them.
+4. Ask which ids to delete. Make it easy: offer "everything without a warning" as one choice. Never preselect an item that has a risk.
+5. Delete only the ids the user chose.
 
-## Report
+```sh
+python3 scripts/cleanup.py delete --ids 1,3,5-7
+python3 scripts/cleanup.py delete --all-safe
+```
 
-Relay the script's summary: space cleared by category, what was held, what was left alone, and free space before and after. Keep it short.
+Add `--dry-run` to preview. If the user picked an item with a risk, confirm that specific item once before deleting it.
+
+6. Report what was cleared per label and the free space before and after.
 
 ## Rules
 
-- Never delete anything with `rm` yourself. Everything goes through `cleanup.sh`.
-- Never edit the script's protected list or its guards to get around a refusal.
-- Items listed as "not classified, left alone" are shown to the user only. Do not investigate and delete them.
-- If the script reports an unsupported system or refuses to run, tell the user why and stop.
+- Never delete without the user choosing. Never use `rm` yourself, only `cleanup.py delete`.
+- Do not run `delete` before a fresh `scan`. Ids come from the last scan and expire after 24 hours.
+- Items under `unclassified` are shown for information only and cannot be deleted by this tool.
+- The script refuses protected paths (Documents, Desktop, Pictures, keys, cloud folders, anything outside the home folder). If it skips something, tell the user. Do not try to get around it.
+- If the script exits with an error, show the message and stop.
+
+Run `python3 scripts/cleanup.py --help` for every option.
