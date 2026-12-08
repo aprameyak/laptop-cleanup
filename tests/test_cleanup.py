@@ -130,11 +130,62 @@ class CleanupTest(unittest.TestCase):
         self.assertTrue(os.path.exists(self.p("code", "live", "node_modules")))
         self.assertTrue(os.path.exists(self.p("Downloads", "report.pdf")))
 
-    def test_risky_item_deleted_when_chosen_explicitly(self):
+    def test_risky_item_needs_allow_risky(self):
         data = self.scan()
         item = self.find(data, "Downloads/report.pdf")
-        self.run_cli("delete", "--ids", str(item["id"]))
+        r = self.run_cli("delete", "--ids", str(item["id"]))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(self.p("Downloads", "report.pdf")))
+        self.assertIn("allow-risky", r.stdout)
+
+    def test_risky_item_deleted_with_allow_risky(self):
+        data = self.scan()
+        item = self.find(data, "Downloads/report.pdf")
+        self.run_cli("delete", "--ids", str(item["id"]), "--allow-risky")
         self.assertFalse(os.path.exists(self.p("Downloads", "report.pdf")))
+
+    def test_item_changed_after_scan_is_skipped(self):
+        data = self.scan()
+        item = self.find(data, "Downloads/installer.dmg")
+        os.utime(self.p("Downloads", "installer.dmg"), (time.time(), time.time()))
+        r = self.run_cli("delete", "--ids", str(item["id"]), "--allow-risky")
+        self.assertTrue(os.path.exists(self.p("Downloads", "installer.dmg")))
+        self.assertIn("changed since the scan", r.stdout)
+
+    def test_huge_id_range_is_handled(self):
+        self.scan()
+        r = self.run_cli("delete", "--ids", "1-999999999999")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_damaged_scan_file_is_rejected(self):
+        self.scan()
+        with open(self.p(".laptop-cleanup", "last-scan.json"), "w") as f:
+            f.write('{"time": 1}')
+        r = self.run_cli("delete", "--ids", "1")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertTrue(os.path.exists(self.p(".cache", "app", "blob")))
+
+    def test_tampered_scan_cannot_reach_protected_paths(self):
+        data = self.scan()
+        snap = self.p(".laptop-cleanup", "last-scan.json")
+        with open(snap) as f:
+            blob = json.load(f)
+        blob["findings"][0].update({"path": self.p("Documents", "thesis.txt"), "mode": "self", "kind": "cache", "risks": [], "mtime": os.lstat(self.p("Documents", "thesis.txt")).st_mtime})
+        with open(snap, "w") as f:
+            json.dump(blob, f)
+        r = self.run_cli("delete", "--ids", str(blob["findings"][0]["id"]))
+        self.assertTrue(os.path.exists(self.p("Documents", "thesis.txt")))
+        self.assertIn("protected", r.stdout)
+
+    def test_default_exclude_file_is_honored(self):
+        with open(self.p(".laptop-cleanup", "exclude.txt") if os.path.isdir(self.p(".laptop-cleanup")) else self._mk_state(), "w") as f:
+            f.write(self.p(".cache") + "\n")
+        data = self.scan()
+        self.assertIsNone(self.find(data, "home/.cache"))
+
+    def _mk_state(self):
+        os.makedirs(self.p(".laptop-cleanup"))
+        return self.p(".laptop-cleanup", "exclude.txt")
 
     def test_dry_run_deletes_nothing(self):
         self.scan()

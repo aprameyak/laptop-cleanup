@@ -28,12 +28,13 @@ python3 scripts/cleanup.py delete --ids 1,3,5-7
 python3 scripts/cleanup.py delete --all-safe
 ```
 
-Add `--dry-run` to preview. If the user picked an item with a risk, confirm that specific item once before deleting it.
+Run it once with `--dry-run` first, then for real. Items with a risk are skipped unless you add `--allow-risky`. Add that only for items the user confirmed by name after you showed the risk.
 
 6. Report what was cleared per label and the free space before and after.
 
 ## Rules
 
+- Report exactly what the script reports. Do not claim something was deleted if `skipped` or `failed` says otherwise.
 - Never delete without the user choosing. Never use `rm` yourself, only `cleanup.py delete`.
 - Do not run `delete` before a fresh `scan`. Ids come from the last scan and expire after 24 hours.
 - Items under `unclassified` are shown for information only and cannot be deleted by this tool.

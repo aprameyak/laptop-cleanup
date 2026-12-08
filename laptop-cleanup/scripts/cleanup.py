@@ -58,11 +58,13 @@ class Item:
         self.path = path
         self.risks = []
         self.id = 0
+        self.mtime = 0
 
     def as_dict(self):
         return {
             "id": self.id, "kind": self.kind, "label": self.label, "path": self.path,
             "mode": self.mode, "kb": self.kb, "risks": self.risks, "risky": bool(self.risks),
+            "mtime": self.mtime,
         }
 
 
@@ -173,7 +175,17 @@ def git_ignored(path):
     return bool(r and r.returncode == 0)
 
 
+def in_git_repo(directory):
+    cache = C.repo_cache
+    if directory not in cache:
+        r = git(["rev-parse", "--is-inside-work-tree"], directory)
+        cache[directory] = bool(r and r.returncode == 0)
+    return cache[directory]
+
+
 def git_tracked(path):
+    if not in_git_repo(os.path.dirname(path)):
+        return False
     r = git(["ls-files", "--error-unmatch", "--", os.path.basename(path)], os.path.dirname(path))
     return bool(r and r.returncode == 0)
 
@@ -334,7 +346,12 @@ def find_projects():
 def emit(items, kind, mode, label, path):
     if "\t" in path or "\n" in path or not os.path.lexists(path):
         return
-    items.append(Item(size_kb(path), kind, mode, label, path))
+    item = Item(size_kb(path), kind, mode, label, path)
+    try:
+        item.mtime = os.lstat(path).st_mtime
+    except OSError:
+        return
+    items.append(item)
 
 
 def collect():
@@ -503,13 +520,16 @@ def load_snapshot():
             data = json.load(f)
     except (OSError, ValueError):
         die(1, "no scan found. Run `cleanup.py scan` first.")
-    if time.time() - data.get("time", 0) > SNAPSHOT_MAX_AGE or data.get("home") != str(C.home):
-        die(1, "the last scan is out of date. Run `cleanup.py scan` again.")
-    items = []
-    for d in data["findings"]:
-        it = Item(d["kb"], d["kind"], d["mode"], d["label"], d["path"])
-        it.id, it.risks = d["id"], d["risks"]
-        items.append(it)
+    try:
+        if time.time() - data["time"] > SNAPSHOT_MAX_AGE or data["home"] != str(C.home):
+            die(1, "the last scan is out of date. Run `cleanup.py scan` again.")
+        items = []
+        for d in data["findings"]:
+            it = Item(d["kb"], d["kind"], d["mode"], d["label"], d["path"])
+            it.id, it.risks, it.mtime = d["id"], d["risks"], d["mtime"]
+            items.append(it)
+    except (KeyError, TypeError):
+        die(1, "the last scan file is damaged. Run `cleanup.py scan` again.")
     return items
 
 
@@ -526,7 +546,7 @@ def parse_ids(spec, items):
         if "-" in tok:
             lo, _, hi = tok.partition("-")
             if lo.isdigit() and hi.isdigit():
-                ids |= set(range(int(lo), int(hi) + 1)) & valid
+                ids |= {v for v in valid if int(lo) <= v <= int(hi)}
             continue
         if tok.isdigit() and int(tok) in valid:
             ids.add(int(tok))
@@ -606,11 +626,24 @@ def remove_one(path, label, result):
     result["count"] += 1
 
 
+def changed_since_scan(item):
+    try:
+        return os.lstat(item.path).st_mtime != item.mtime
+    except OSError:
+        return True
+
+
 def delete_items(selected):
     result = {"by_label": defaultdict(int), "count": 0, "skipped": [], "failed": []}
     before = free_kb()
     for item in selected:
         if item.kind == "unknown" or not os.path.lexists(item.path):
+            continue
+        if item.risks and not C.allow_risky:
+            result["skipped"].append({"path": item.path, "reason": "has warnings, needs --allow-risky after the user confirms"})
+            continue
+        if item.mode == "self" and changed_since_scan(item):
+            result["skipped"].append({"path": item.path, "reason": "changed since the scan, scan again"})
             continue
         if item.mode == "self":
             remove_one(item.path, item.label, result)
@@ -721,6 +754,7 @@ def interactive_session():
         except EOFError:
             selected = [i for i in selected if not i.risks]
     acquire_lock()
+    C.allow_risky = True
     print_result(delete_items(selected))
 
 
@@ -742,6 +776,7 @@ def parse():
     d.add_argument("--ids", help="finding ids, e.g. 1,3,5-7")
     d.add_argument("--all-safe", action="store_true", help="every finding without a warning")
     d.add_argument("--dry-run", action="store_true", help="show what would be deleted")
+    d.add_argument("--allow-risky", action="store_true", help="also delete chosen items that carry warnings (only after the user confirmed them)")
     p.add_argument("--version", action="version", version=VERSION)
     a = p.parse_args()
     if getattr(a, "stale_days", 0) < 0 or getattr(a, "depth", 0) < 0:
@@ -764,8 +799,8 @@ def env_int(name, default):
 
 
 def setup(a):
-    if sys.version_info < (3, 8):
-        die(2, "Python 3.8 or newer is required")
+    if sys.version_info < (3, 9):
+        die(2, "Python 3.9 or newer is required")
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         die(2, "refusing to run as root")
     home = os.path.realpath(os.path.expanduser("~"))
@@ -782,7 +817,10 @@ def setup(a):
     C.min_aged_kb = env_int("MIN_AGED_KB", 1024)
     C.aged_limit = env_int("AGED_LIMIT", 200)
     ex = getattr(a, "exclude_file", None)
-    C.exclude = {resolve_parent(l) for l in read_lines(ex)} if ex else set()
+    lines = read_lines(os.path.join(C.state, "exclude.txt")) + (read_lines(ex) if ex else [])
+    C.exclude = {resolve_parent(l) for l in lines}
+    C.repo_cache = {}
+    C.allow_risky = getattr(a, "allow_risky", False)
     C.protected = protected_list()
 
 
@@ -810,8 +848,9 @@ def main():
             if not chosen:
                 die(2, "no matching ids")
             acquire_lock()
-            print_result(delete_items([i for i in snapshot if i.id in chosen]))
-            return 0
+            result = delete_items([i for i in snapshot if i.id in chosen])
+            print_result(result)
+            return 3 if result["failed"] else 0
         if sys.stdin.isatty() and not C.json:
             interactive_session()
         else:

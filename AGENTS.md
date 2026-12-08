@@ -10,11 +10,13 @@ The tool finds disk space that can be freed and deletes only what the user choos
 2. Read `findings`. Each has `id`, `kind`, `label`, `path`, `kb`, `risks`, and `risky`.
 3. Show the user the list, grouped by `kind`, with sizes. Show every entry in `risks` next to its item.
 4. Ask the user which ids to delete. Do not preselect items where `risky` is true.
-5. Run `python3 laptop-cleanup/scripts/cleanup.py delete --ids 1,3,5-7`, or `delete --all-safe` for everything without a risk. Add `--dry-run` to preview.
-6. Read the JSON result: `cleared_kb`, `by_label`, `skipped`, `failed`, `free_kb_before`, `free_kb_after`. Tell the user.
+5. Preview first: `python3 laptop-cleanup/scripts/cleanup.py delete --ids 1,3,5-7 --dry-run`. Then run it without `--dry-run`. Use `delete --all-safe` for everything without a risk.
+6. Items with risks are skipped unless you add `--allow-risky`. Add it only for items the user confirmed by name after seeing the risk.
+7. Read the JSON result: `cleared_kb`, `by_label`, `skipped`, `failed`, `free_kb_before`, `free_kb_after`. Tell the user.
 
 ## Rules
 
+- Be honest about what the tool reports. Do not drop or soften a risk, and do not claim something was deleted if `skipped` or `failed` says otherwise.
 - Never delete without the user's choice. Never remove files yourself, only through `delete`.
 - Always scan before deleting. Ids expire after 24 hours.
 - `unclassified` entries are information only and cannot be deleted.
