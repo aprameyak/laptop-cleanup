@@ -70,6 +70,8 @@ cp -r laptop-cleanup ~/.claude/skills/
 
 ## Usage
 
+On Windows, `python3` is often not on PATH: use `python` (or the `py` launcher) in place of `python3` in the commands below, including the test command under [Tests](#tests).
+
 Interactive, in a terminal:
 
 ```sh
