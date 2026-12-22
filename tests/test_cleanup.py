@@ -88,6 +88,25 @@ class CleanupTest(unittest.TestCase):
         self.assertIsNotNone(self.find(data, "web/node_modules"))
         self.assertTrue(os.path.exists(self.p(".cache", "app", "blob")))
 
+    def test_xdg_cache_home_scanning(self):
+        custom = self.p("custom cache")
+        blob = self.write("custom cache/app/blob", "cached" * 100)
+        self.env["XDG_CACHE_HOME"] = custom
+        data = self.scan()
+        selected = [item for item in data["findings"] if item["label"] == "User cache"]
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["kind"], "cache")
+        self.assertEqual(os.path.realpath(selected[0]["path"]), os.path.realpath(custom))
+        self.assertIsNone(self.find(data, "home/.cache"))
+        self.assertTrue(os.path.isfile(blob))
+        self.assertTrue(os.path.isfile(self.p(".cache", "app", "blob")))
+
+        # An empty value restores the platform-independent default.
+        self.env["XDG_CACHE_HOME"] = ""
+        fallback = self.scan()
+        self.assertIsNotNone(self.find(fallback, "home/.cache"))
+        self.assertIsNone(self.find(fallback, "home/custom cache"))
+
     def test_risks_are_flagged(self):
         data = self.scan()
         self.assertTrue(self.find(data, "Downloads/report.pdf")["risky"])
@@ -97,7 +116,10 @@ class CleanupTest(unittest.TestCase):
 
     def test_documents_never_listed(self):
         data = self.scan()
-        self.assertFalse(any("Documents" in f["path"] for f in data["findings"]))
+        # The temporary home itself may be nested under a real Documents directory.
+        for item in data["findings"]:
+            relative = Path(os.path.relpath(item["path"], self.home))
+            self.assertNotIn("Documents", relative.parts)
 
     def test_delete_selected_ids_only(self):
         data = self.scan()
