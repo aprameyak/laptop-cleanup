@@ -107,6 +107,25 @@ class CleanupTest(unittest.TestCase):
         self.assertIsNotNone(self.find(fallback, "home/.cache"))
         self.assertIsNone(self.find(fallback, "home/custom cache"))
 
+    def test_skip_directories_are_not_scanned_for_project_artifacts(self):
+        directory_names = (
+            "Library", "Applications", "AppData", "snap", "$RECYCLE.BIN",
+            "System Volume Information",
+        )
+        for dirname in (*directory_names, "projects"):
+            project = dirname + "/example"
+            self.write(project + "/package.json", "{}", old=True)
+            self.write(project + "/package-lock.json", "{}", old=True)
+            self.write(project + "/node_modules/x/index.js", "x", old=True)
+            age(self.p(dirname, "example", "node_modules"))
+            age(self.p(dirname, "example"))
+        data = self.scan()
+        self.assertIsNotNone(self.find(data, "projects/example/node_modules"))
+        for dirname in directory_names:
+            with self.subTest(dirname=dirname):
+                self.assertIsNone(self.find(data, dirname + "/example/node_modules"))
+                self.assertTrue(os.path.isfile(self.p(dirname, "example", "node_modules", "x", "index.js")))
+
     def test_risks_are_flagged(self):
         data = self.scan()
         self.assertTrue(self.find(data, "Downloads/report.pdf")["risky"])
