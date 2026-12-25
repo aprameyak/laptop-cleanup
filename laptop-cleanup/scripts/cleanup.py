@@ -19,7 +19,8 @@ ART_NAMES = [
     ".gradle", ".dart_tool", ".turbo", ".parcel-cache", ".next", ".nuxt", ".svelte-kit",
     ".angular", ".terraform", "Pods", "DerivedData", "target", "build", "dist", "out",
 ]
-SKIP_DIRS = {"library", "applications", "appdata", "snap", "$recycle.bin", "system volume information"}
+SKIP_DIRS = {"library", "applications", "appdata", "snap", "$recycle.bin", "system volume information",
+             "program files", "program files (x86)", "programdata", "lost+found"}
 DOCUMENTS = {
     ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".key", ".pages", ".numbers",
     ".psd", ".sketch", ".fig", ".md", ".txt", ".csv", ".json", ".sql", ".odt", ".ods",
