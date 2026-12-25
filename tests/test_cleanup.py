@@ -110,7 +110,7 @@ class CleanupTest(unittest.TestCase):
     def test_skip_directories_are_not_scanned_for_project_artifacts(self):
         directory_names = (
             "Library", "Applications", "AppData", "snap", "$RECYCLE.BIN",
-            "System Volume Information",
+            "System Volume Information", "Program Files", "Program Files (x86)", "ProgramData", "lost+found",
         )
         for dirname in (*directory_names, "projects"):
             project = dirname + "/example"
