@@ -20,7 +20,7 @@ ART_NAMES = [
     ".angular", ".terraform", "Pods", "DerivedData", "target", "build", "dist", "out",
 ]
 SKIP_DIRS = {"library", "applications", "appdata", "snap", "$recycle.bin", "system volume information",
-             "program files", "program files (x86)", "programdata", "lost+found"}
+              "program files", "program files (x86)", "programdata", "lost+found", "system32", "windows"}
 DOCUMENTS = {
     ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".key", ".pages", ".numbers",
     ".psd", ".sketch", ".fig", ".md", ".txt", ".csv", ".json", ".sql", ".odt", ".ods",
@@ -37,7 +37,7 @@ PROTECTED_MAC = [
     "Library/Mail", "Library/Messages", "Library/Keychains", "Library/Application Support",
     "Library/Mobile Documents", "Library/CloudStorage", "Library/Safari",
 ]
-PROTECTED_WIN = ["AppData/Roaming", "Contacts", "Favorites", "Saved Games", "Links", "NTUSER.DAT"]
+PROTECTED_WIN = ["AppData/Roaming", "Contacts", "Favorites", "Saved Games", "Links", "NTUSER.DAT", "System32", "Windows"]
 
 KINDS = [
     ("cache", "Caches", "rebuild themselves automatically"),
