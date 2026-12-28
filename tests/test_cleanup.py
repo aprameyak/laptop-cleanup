@@ -16,6 +16,16 @@ def age(path):
     os.utime(path, (OLD, OLD))
 
 
+class ReadmeTest(unittest.TestCase):
+    def test_platform_launchers_and_assistant_guide(self):
+        root = Path(__file__).resolve().parent.parent
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        self.assertIn("`python3` on macOS, Linux, and other Unix systems", readme)
+        self.assertIn("on Windows use `python` or the `py` launcher", readme)
+        self.assertIn("[SKILL.md](laptop-cleanup/SKILL.md)", readme)
+        self.assertTrue((root / "laptop-cleanup" / "SKILL.md").is_file())
+
+
 class CleanupTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
