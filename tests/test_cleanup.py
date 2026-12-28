@@ -111,6 +111,7 @@ class CleanupTest(unittest.TestCase):
         directory_names = (
             "Library", "Applications", "AppData", "snap", "$RECYCLE.BIN",
             "System Volume Information", "Program Files", "Program Files (x86)", "ProgramData", "lost+found",
+            "System32", "Windows",
         )
         for dirname in (*directory_names, "projects"):
             project = dirname + "/example"
