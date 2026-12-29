@@ -60,7 +60,7 @@ cd laptop-cleanup
 python3 laptop-cleanup/scripts/cleanup.py
 ```
 
-Needs Python 3.9 or newer and nothing else. On Windows use `python` or `py`.
+Needs Python 3.9 or newer and nothing else. The examples use `python3` on macOS, Linux, and other Unix systems; on Windows use `python` or the `py` launcher instead.
 
 For Claude Code, copy the skill folder so Claude can run it for you:
 
@@ -101,7 +101,7 @@ Every deletion is logged to `~/.laptop-cleanup/log.tsv`.
 
 ## Using it from an AI agent
 
-See [AGENTS.md](AGENTS.md). The agent scans, shows you the list with risks, asks which to delete, then deletes only those.
+See [AGENTS.md](AGENTS.md) for the agent protocol and [SKILL.md](laptop-cleanup/SKILL.md) for the assistant integration guide. The agent scans, shows you the list with risks, asks which to delete, then deletes only those.
 
 ## Tests
 
